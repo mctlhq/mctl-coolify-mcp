@@ -266,6 +266,7 @@ const MIME_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.json': 'application/json',
 };
 
@@ -277,6 +278,7 @@ async function servePublicFile(
   relativePath: string,
   cacheSeconds = 300,
   method = 'GET',
+  extraHeaders: Record<string, string> = {},
 ): Promise<Response | null> {
   // Decode percent-encoded segments to prevent bypasses like %2e%2e
   let decoded: string;
@@ -298,6 +300,7 @@ async function servePublicFile(
       'content-type': MIME_TYPES[ext] ?? 'application/octet-stream',
       'cache-control': `public, max-age=${cacheSeconds}`,
       'x-content-type-options': 'nosniff',
+      ...extraHeaders,
     };
     if (method === 'HEAD') {
       return new Response(null, { status: 200, headers });
@@ -550,15 +553,18 @@ export function createHttpApp(config: HttpServerConfig): {
     if (path === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
       const accept = request.headers.get('accept') ?? '';
       if (accept.includes('text/html') || request.method === 'HEAD') {
-        const page = await servePublicFile('index.html', 60, request.method);
+        const page = await servePublicFile('index.html', 60, request.method, { vary: 'Accept' });
         if (page) return page;
       }
     }
 
-    // Static assets: CSS, JS, favicon, robots.txt.
+    // Static assets: CSS, JS, favicon, robots.txt, sitemap.xml.
     if (
       (request.method === 'GET' || request.method === 'HEAD') &&
-      (path.startsWith('/assets/') || path === '/favicon.svg' || path === '/robots.txt')
+      (path.startsWith('/assets/') ||
+        path === '/favicon.svg' ||
+        path === '/robots.txt' ||
+        path === '/sitemap.xml')
     ) {
       const file = await servePublicFile(path, 300, request.method);
       if (file) return file;

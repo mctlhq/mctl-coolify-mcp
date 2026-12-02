@@ -30,3 +30,6 @@ evals/
 # source, so reformatting it would permanently fail that check. 0.5.0 happened
 # to be prettier-clean; 0.19.0 is not.
 public/assets/tokens.css
+
+# Prettier has no built-in XML parser; keep sitemap.xml formatted cleanly.
+public/sitemap.xml

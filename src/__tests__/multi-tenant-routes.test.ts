@@ -745,9 +745,12 @@ describe('public landing and static pages', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('vary')).toBe('Accept');
     const text = await res.text();
     expect(text).toContain('coolify-mcp');
     expect(text).toContain('Your data on this server');
+    expect(text).toContain('<link rel="canonical" href="https://coolify.mctl.ai/" />');
+    expect(text).toContain('application/ld+json');
 
     // HEAD request support
     const headRes = await app.fetch(new Request(`${ISSUER}/`, { method: 'HEAD' }));
@@ -761,15 +764,19 @@ describe('public landing and static pages', () => {
     const priv = await app.fetch(new Request(`${ISSUER}/privacy`));
     expect(priv.status).toBe(200);
     expect(priv.headers.get('content-type')).toContain('text/html');
-    expect(await priv.text()).toContain('What coolify-mcp does with your data');
+    const privText = await priv.text();
+    expect(privText).toContain('What coolify-mcp does with your data');
+    expect(privText).toContain('noindex, follow');
 
     const terms = await app.fetch(new Request(`${ISSUER}/terms`));
     expect(terms.status).toBe(200);
     expect(terms.headers.get('content-type')).toContain('text/html');
-    expect(await terms.text()).toContain('Terms of service');
+    const termsText = await terms.text();
+    expect(termsText).toContain('Terms of service');
+    expect(termsText).toContain('noindex, follow');
   });
 
-  it('serves static assets: tokens.css, components.css, site.js, favicon.svg, robots.txt', async () => {
+  it('serves static assets: tokens.css, components.css, site.js, favicon.svg, robots.txt, sitemap.xml', async () => {
     const { app } = makeApp();
 
     const css = await app.fetch(new Request(`${ISSUER}/assets/tokens.css`));
@@ -792,7 +799,14 @@ describe('public landing and static pages', () => {
     const robots = await app.fetch(new Request(`${ISSUER}/robots.txt`));
     expect(robots.status).toBe(200);
     expect(robots.headers.get('content-type')).toContain('text/plain');
-    expect(await robots.text()).toContain('Allow: /privacy');
+    const robotsText = await robots.text();
+    expect(robotsText).toContain('Allow: /privacy');
+    expect(robotsText).toContain('Sitemap: https://coolify.mctl.ai/sitemap.xml');
+
+    const sitemap = await app.fetch(new Request(`${ISSUER}/sitemap.xml`));
+    expect(sitemap.status).toBe(200);
+    expect(sitemap.headers.get('content-type')).toContain('application/xml');
+    expect(await sitemap.text()).toContain('<loc>https://coolify.mctl.ai/</loc>');
   });
 
   it('blocks path traversal attempts including percent-encoded dot segments', async () => {
