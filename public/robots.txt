@@ -10,3 +10,5 @@ Disallow: /auth/
 Disallow: /register
 Disallow: /token
 Disallow: /mcp
+
+Sitemap: {{PUBLIC_URL}}/sitemap.xml

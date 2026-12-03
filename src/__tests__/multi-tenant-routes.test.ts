@@ -745,14 +745,26 @@ describe('public landing and static pages', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(res.headers.get('vary')).toBe('Accept');
     const text = await res.text();
     expect(text).toContain('coolify-mcp');
     expect(text).toContain('Your data on this server');
+    expect(text).toContain(`<link rel="canonical" href="${ISSUER}/" />`);
+    expect(text).toContain('application/ld+json');
+    expect(text).not.toContain('{{PUBLIC_URL}}');
+
+    // Non-HTML GET / also sends Vary: Accept so shared caches do not conflate variants
+    const nonHtmlRes = await app.fetch(
+      new Request(`${ISSUER}/`, { headers: { accept: 'application/json' } }),
+    );
+    expect(nonHtmlRes.status).toBe(404);
+    expect(nonHtmlRes.headers.get('vary')).toBe('Accept');
 
     // HEAD request support
     const headRes = await app.fetch(new Request(`${ISSUER}/`, { method: 'HEAD' }));
     expect(headRes.status).toBe(200);
     expect(headRes.headers.get('content-type')).toContain('text/html');
+    expect(headRes.headers.get('vary')).toBe('Accept');
     expect(await headRes.text()).toBe('');
   });
 
@@ -761,15 +773,23 @@ describe('public landing and static pages', () => {
     const priv = await app.fetch(new Request(`${ISSUER}/privacy`));
     expect(priv.status).toBe(200);
     expect(priv.headers.get('content-type')).toContain('text/html');
-    expect(await priv.text()).toContain('What coolify-mcp does with your data');
+    const privText = await priv.text();
+    expect(privText).toContain('What coolify-mcp does with your data');
+    expect(privText).toContain('noindex, follow');
+    expect(privText).not.toContain('rel="canonical"');
+    expect(privText).not.toContain('{{PUBLIC_URL}}');
 
     const terms = await app.fetch(new Request(`${ISSUER}/terms`));
     expect(terms.status).toBe(200);
     expect(terms.headers.get('content-type')).toContain('text/html');
-    expect(await terms.text()).toContain('Terms of service');
+    const termsText = await terms.text();
+    expect(termsText).toContain('Terms of service');
+    expect(termsText).toContain('noindex, follow');
+    expect(termsText).not.toContain('rel="canonical"');
+    expect(termsText).not.toContain('{{PUBLIC_URL}}');
   });
 
-  it('serves static assets: tokens.css, components.css, site.js, favicon.svg, robots.txt', async () => {
+  it('serves static assets: tokens.css, components.css, site.js, favicon.svg, robots.txt, sitemap.xml', async () => {
     const { app } = makeApp();
 
     const css = await app.fetch(new Request(`${ISSUER}/assets/tokens.css`));
@@ -792,7 +812,22 @@ describe('public landing and static pages', () => {
     const robots = await app.fetch(new Request(`${ISSUER}/robots.txt`));
     expect(robots.status).toBe(200);
     expect(robots.headers.get('content-type')).toContain('text/plain');
-    expect(await robots.text()).toContain('Allow: /privacy');
+    const robotsText = await robots.text();
+    expect(robotsText).toContain('Allow: /privacy');
+    expect(robotsText).toContain(`Sitemap: ${ISSUER}/sitemap.xml`);
+    expect(robotsText).not.toContain('{{PUBLIC_URL}}');
+
+    const sitemap = await app.fetch(new Request(`${ISSUER}/sitemap.xml`));
+    expect(sitemap.status).toBe(200);
+    expect(sitemap.headers.get('content-type')).toContain('application/xml');
+    const sitemapText = await sitemap.text();
+    expect(sitemapText).toContain(`<loc>${ISSUER}/</loc>`);
+    expect(sitemapText).not.toContain('{{PUBLIC_URL}}');
+
+    const sitemapHead = await app.fetch(new Request(`${ISSUER}/sitemap.xml`, { method: 'HEAD' }));
+    expect(sitemapHead.status).toBe(200);
+    expect(sitemapHead.headers.get('content-type')).toContain('application/xml');
+    expect(await sitemapHead.text()).toBe('');
   });
 
   it('blocks path traversal attempts including percent-encoded dot segments', async () => {

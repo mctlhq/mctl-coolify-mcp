@@ -266,8 +266,11 @@ const MIME_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
   '.json': 'application/json',
 };
+
+const TEMPLATED_PUBLIC_FILES = new Set(['index.html', 'robots.txt', 'sitemap.xml']);
 
 /**
  * Serve a file from `public/`, with path traversal protection. Returns null
@@ -277,6 +280,8 @@ async function servePublicFile(
   relativePath: string,
   cacheSeconds = 300,
   method = 'GET',
+  extraHeaders: Record<string, string> = {},
+  publicUrl?: string,
 ): Promise<Response | null> {
   // Decode percent-encoded segments to prevent bypasses like %2e%2e
   let decoded: string;
@@ -298,12 +303,21 @@ async function servePublicFile(
       'content-type': MIME_TYPES[ext] ?? 'application/octet-stream',
       'cache-control': `public, max-age=${cacheSeconds}`,
       'x-content-type-options': 'nosniff',
+      ...extraHeaders,
     };
     if (method === 'HEAD') {
       return new Response(null, { status: 200, headers });
     }
-    const body = await readFile(absolute);
-    return new Response(body, {
+    const raw = await readFile(absolute);
+    if (TEMPLATED_PUBLIC_FILES.has(safe)) {
+      if (!publicUrl) {
+        throw new Error(`servePublicFile: publicUrl is required when serving ${safe}`);
+      }
+      // `publicUrl` is normalized to origin(+path) without query string in normalizePublicUrl.
+      const rendered = raw.toString('utf8').replaceAll('{{PUBLIC_URL}}', publicUrl);
+      return new Response(rendered, { status: 200, headers });
+    }
+    return new Response(raw, {
       status: 200,
       headers,
     });
@@ -550,17 +564,26 @@ export function createHttpApp(config: HttpServerConfig): {
     if (path === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
       const accept = request.headers.get('accept') ?? '';
       if (accept.includes('text/html') || request.method === 'HEAD') {
-        const page = await servePublicFile('index.html', 60, request.method);
+        const page = await servePublicFile(
+          'index.html',
+          60,
+          request.method,
+          { vary: 'Accept' },
+          publicUrl,
+        );
         if (page) return page;
       }
     }
 
-    // Static assets: CSS, JS, favicon, robots.txt.
+    // Static assets: CSS, JS, favicon, robots.txt, sitemap.xml.
     if (
       (request.method === 'GET' || request.method === 'HEAD') &&
-      (path.startsWith('/assets/') || path === '/favicon.svg' || path === '/robots.txt')
+      (path.startsWith('/assets/') ||
+        path === '/favicon.svg' ||
+        path === '/robots.txt' ||
+        path === '/sitemap.xml')
     ) {
-      const file = await servePublicFile(path, 300, request.method);
+      const file = await servePublicFile(path, 300, request.method, {}, publicUrl);
       if (file) return file;
     }
 
@@ -569,7 +592,13 @@ export function createHttpApp(config: HttpServerConfig): {
       (path === '/privacy' || path === '/terms') &&
       (request.method === 'GET' || request.method === 'HEAD')
     ) {
-      const file = await servePublicFile(`${path.slice(1)}.html`, 60, request.method);
+      const file = await servePublicFile(
+        `${path.slice(1)}.html`,
+        60,
+        request.method,
+        {},
+        publicUrl,
+      );
       if (file) return file;
     }
 
@@ -925,6 +954,10 @@ export function createHttpApp(config: HttpServerConfig): {
       // matters says what happened, which is only known once the tool has run.
       // `authInfo` carries the OAuth client id through to it.
       return mcpHandler.fetch(request, { authInfo: authResult });
+    }
+
+    if (path === '/') {
+      return json({ error: 'not_found' }, 404, { vary: 'Accept' });
     }
 
     return json({ error: 'not_found' }, 404);
