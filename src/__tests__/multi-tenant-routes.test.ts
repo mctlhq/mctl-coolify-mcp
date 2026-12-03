@@ -777,6 +777,7 @@ describe('public landing and static pages', () => {
     expect(privText).toContain('What coolify-mcp does with your data');
     expect(privText).toContain('noindex, follow');
     expect(privText).not.toContain('rel="canonical"');
+    expect(privText).not.toContain('{{PUBLIC_URL}}');
 
     const terms = await app.fetch(new Request(`${ISSUER}/terms`));
     expect(terms.status).toBe(200);
@@ -785,6 +786,7 @@ describe('public landing and static pages', () => {
     expect(termsText).toContain('Terms of service');
     expect(termsText).toContain('noindex, follow');
     expect(termsText).not.toContain('rel="canonical"');
+    expect(termsText).not.toContain('{{PUBLIC_URL}}');
   });
 
   it('serves static assets: tokens.css, components.css, site.js, favicon.svg, robots.txt, sitemap.xml', async () => {

@@ -270,6 +270,8 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json',
 };
 
+const TEMPLATED_PUBLIC_FILES = new Set(['index.html', 'robots.txt', 'sitemap.xml']);
+
 /**
  * Serve a file from `public/`, with path traversal protection. Returns null
  * if the file does not exist or the path escapes the root.
@@ -307,7 +309,11 @@ async function servePublicFile(
       return new Response(null, { status: 200, headers });
     }
     const raw = await readFile(absolute);
-    if (publicUrl && (ext === '.html' || ext === '.txt' || ext === '.xml')) {
+    if (TEMPLATED_PUBLIC_FILES.has(safe)) {
+      if (!publicUrl) {
+        throw new Error(`servePublicFile: publicUrl is required when serving ${safe}`);
+      }
+      // `publicUrl` is normalized to origin(+path) without query string in normalizePublicUrl.
       const rendered = raw.toString('utf8').replaceAll('{{PUBLIC_URL}}', publicUrl);
       return new Response(rendered, { status: 200, headers });
     }
@@ -586,7 +592,13 @@ export function createHttpApp(config: HttpServerConfig): {
       (path === '/privacy' || path === '/terms') &&
       (request.method === 'GET' || request.method === 'HEAD')
     ) {
-      const file = await servePublicFile(`${path.slice(1)}.html`, 60, request.method);
+      const file = await servePublicFile(
+        `${path.slice(1)}.html`,
+        60,
+        request.method,
+        {},
+        publicUrl,
+      );
       if (file) return file;
     }
 
@@ -945,14 +957,7 @@ export function createHttpApp(config: HttpServerConfig): {
     }
 
     if (path === '/') {
-      return new Response(JSON.stringify({ error: 'not_found' }), {
-        status: 404,
-        headers: {
-          'content-type': 'application/json',
-          'cache-control': 'no-store',
-          vary: 'Accept',
-        },
-      });
+      return json({ error: 'not_found' }, 404, { vary: 'Accept' });
     }
 
     return json({ error: 'not_found' }, 404);
