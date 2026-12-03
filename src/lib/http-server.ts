@@ -279,6 +279,7 @@ async function servePublicFile(
   cacheSeconds = 300,
   method = 'GET',
   extraHeaders: Record<string, string> = {},
+  publicUrl?: string,
 ): Promise<Response | null> {
   // Decode percent-encoded segments to prevent bypasses like %2e%2e
   let decoded: string;
@@ -305,8 +306,12 @@ async function servePublicFile(
     if (method === 'HEAD') {
       return new Response(null, { status: 200, headers });
     }
-    const body = await readFile(absolute);
-    return new Response(body, {
+    const raw = await readFile(absolute);
+    if (publicUrl && (ext === '.html' || ext === '.txt' || ext === '.xml')) {
+      const rendered = raw.toString('utf8').replaceAll('{{PUBLIC_URL}}', publicUrl);
+      return new Response(rendered, { status: 200, headers });
+    }
+    return new Response(raw, {
       status: 200,
       headers,
     });
@@ -553,7 +558,13 @@ export function createHttpApp(config: HttpServerConfig): {
     if (path === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
       const accept = request.headers.get('accept') ?? '';
       if (accept.includes('text/html') || request.method === 'HEAD') {
-        const page = await servePublicFile('index.html', 60, request.method, { vary: 'Accept' });
+        const page = await servePublicFile(
+          'index.html',
+          60,
+          request.method,
+          { vary: 'Accept' },
+          publicUrl,
+        );
         if (page) return page;
       }
     }
@@ -566,7 +577,7 @@ export function createHttpApp(config: HttpServerConfig): {
         path === '/robots.txt' ||
         path === '/sitemap.xml')
     ) {
-      const file = await servePublicFile(path, 300, request.method);
+      const file = await servePublicFile(path, 300, request.method, {}, publicUrl);
       if (file) return file;
     }
 
@@ -931,6 +942,17 @@ export function createHttpApp(config: HttpServerConfig): {
       // matters says what happened, which is only known once the tool has run.
       // `authInfo` carries the OAuth client id through to it.
       return mcpHandler.fetch(request, { authInfo: authResult });
+    }
+
+    if (path === '/') {
+      return new Response(JSON.stringify({ error: 'not_found' }), {
+        status: 404,
+        headers: {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          vary: 'Accept',
+        },
+      });
     }
 
     return json({ error: 'not_found' }, 404);

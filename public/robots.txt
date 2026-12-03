@@ -11,4 +11,4 @@ Disallow: /register
 Disallow: /token
 Disallow: /mcp
 
-Sitemap: https://coolify.mctl.ai/sitemap.xml
+Sitemap: {{PUBLIC_URL}}/sitemap.xml
