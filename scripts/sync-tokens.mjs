@@ -36,7 +36,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const SOURCE = 'https://ui.mctl.ai/0.19.0/mctl.css';
+const SOURCE = 'https://ui.mctl.ai/0.23.0/mctl.css';
 const OUTPUT = fileURLToPath(new URL('../public/assets/tokens.css', import.meta.url));
 
 /**
