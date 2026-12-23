@@ -558,13 +558,19 @@ export function createHttpApp(config: HttpServerConfig): {
     }
 
     // ── landing page and static assets ──────────────────────────────────
-    // Serve the landing page unless the client explicitly asks for JSON
-    // without text/html (API callers, MCP probes). Crawlers or HTTP clients
-    // sending Accept: */* or omitting Accept still receive HTML.
+    // Unqualified document requests get HTML. Keep explicit API and SSE
+    // requests on the protocol path, even with a wildcard fallback.
     if (path === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
-      const accept = request.headers.get('accept') ?? '';
-      const prefersJson = accept.includes('application/json') && !accept.includes('text/html');
-      if (!prefersJson || request.method === 'HEAD') {
+      const accept = (request.headers.get('accept') ?? '').trim().toLowerCase();
+      const ranges = accept.split(',').map((entry) => entry.split(';').map((p) => p.trim()));
+      const documents = ranges.filter(([type]) => type === 'text/html');
+      const candidates = documents.length
+        ? documents
+        : ranges.filter(([type]) => type === 'text/*' || (type === '*/*' && ranges.length === 1));
+      const html = candidates.some(
+        ([, ...params]) => !params.some((p) => /^q\s*=\s*0(?:\.0*)?$/.test(p)),
+      );
+      if (!accept || html || request.method === 'HEAD') {
         const page = await servePublicFile(
           'index.html',
           60,
