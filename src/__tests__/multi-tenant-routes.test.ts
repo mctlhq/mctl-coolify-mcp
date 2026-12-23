@@ -753,6 +753,14 @@ describe('public landing and static pages', () => {
     expect(text).toContain('application/ld+json');
     expect(text).not.toContain('{{PUBLIC_URL}}');
 
+    // Crawlers / clients sending Accept: */* or omitting Accept also receive HTML
+    for (const headers of [undefined, { accept: '*/*' }]) {
+      const wildcardRes = await app.fetch(new Request(`${ISSUER}/`, { headers }));
+      expect(wildcardRes.status).toBe(200);
+      expect(wildcardRes.headers.get('content-type')).toContain('text/html');
+      expect(wildcardRes.headers.get('vary')).toBe('Accept');
+    }
+
     // Non-HTML GET / also sends Vary: Accept so shared caches do not conflate variants
     const nonHtmlRes = await app.fetch(
       new Request(`${ISSUER}/`, { headers: { accept: 'application/json' } }),

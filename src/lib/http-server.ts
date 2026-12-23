@@ -558,12 +558,13 @@ export function createHttpApp(config: HttpServerConfig): {
     }
 
     // ── landing page and static assets ──────────────────────────────────
-    // Browser requests to the root get the landing page. Non-browser
-    // clients (MCP clients, curl without Accept: text/html) fall through
-    // to the existing 401 challenge or 404.
+    // Serve the landing page unless the client explicitly asks for JSON
+    // without text/html (API callers, MCP probes). Crawlers or HTTP clients
+    // sending Accept: */* or omitting Accept still receive HTML.
     if (path === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
       const accept = request.headers.get('accept') ?? '';
-      if (accept.includes('text/html') || request.method === 'HEAD') {
+      const prefersJson = accept.includes('application/json') && !accept.includes('text/html');
+      if (!prefersJson || request.method === 'HEAD') {
         const page = await servePublicFile(
           'index.html',
           60,
