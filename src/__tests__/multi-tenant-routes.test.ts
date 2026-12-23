@@ -776,6 +776,47 @@ describe('public landing and static pages', () => {
     expect(await headRes.text()).toBe('');
   });
 
+  it.each([
+    '*/*,',
+    'image/png, */*',
+    'text/plain, */*',
+    'text/event-stream, text/html',
+    'text/*',
+    '*/*;q=0.8',
+    'TEXT/HTML; charset=utf-8',
+  ])('serves the canonical landing page for Accept %s', async (accept) => {
+    const { app } = makeApp();
+    const res = await app.fetch(new Request(ISSUER + '/', { headers: { accept } }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get('vary')).toBe('Accept');
+    expect(await res.text()).toContain(`<link rel="canonical" href="${ISSUER}/" />`);
+  });
+
+  it.each([
+    'application/json, */*',
+    'text/event-stream',
+    'application/xml',
+    'text/event-stream, */*',
+    'text/*;q=0, */*',
+    '*/*;q=0',
+    'text/html;q=0, */*',
+  ])('keeps API and excluded HTML requests off the landing page for %s', async (accept) => {
+    const { app } = makeApp();
+    const res = await app.fetch(new Request(ISSUER + '/', { headers: { accept } }));
+    expect(res.status).toBe(404);
+    expect(res.headers.get('vary')).toBe('Accept');
+  });
+
+  it('keeps HEAD metadata available even when GET would exclude HTML', async () => {
+    const { app } = makeApp();
+    const res = await app.fetch(
+      new Request(ISSUER + '/', { method: 'HEAD', headers: { accept: 'text/html;q=0' } }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.headers.get('vary')).toBe('Accept');
+    expect(await res.text()).toBe('');
+  });
+
   it('serves /privacy and /terms', async () => {
     const { app } = makeApp();
     const priv = await app.fetch(new Request(`${ISSUER}/privacy`));

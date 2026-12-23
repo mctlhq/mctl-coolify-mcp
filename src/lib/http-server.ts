@@ -270,6 +270,25 @@ const MIME_TYPES: Record<string, string> = {
   '.json': 'application/json',
 };
 
+// Respect the most specific range. An API client may include */* as a
+// fallback even though it cannot use an HTML response.
+function wantsLandingHtml(accept: string | null): boolean {
+  const ranges = (accept ?? '')
+    .toLowerCase()
+    .split(',')
+    .map((entry) => entry.split(';').map((p) => p.trim()))
+    .filter(([type]) => type);
+  if (!ranges.length) return true;
+  const api = ranges.some(([type]) => type === 'application/json' || type === 'text/event-stream');
+  for (const media of ['text/html', 'text/*', '*/*']) {
+    if (api && media !== 'text/html') return false;
+    const matches = ranges.filter(([type]) => type === media);
+    if (matches.length)
+      return matches.some(([, ...params]) => !params.some((p) => /^q\s*=\s*0(?:\.0*)?$/.test(p)));
+  }
+  return false;
+}
+
 const TEMPLATED_PUBLIC_FILES = new Set(['index.html', 'robots.txt', 'sitemap.xml']);
 
 /**
@@ -558,22 +577,19 @@ export function createHttpApp(config: HttpServerConfig): {
     }
 
     // ── landing page and static assets ──────────────────────────────────
-    // Serve the landing page unless the client explicitly asks for JSON
-    // without text/html (API callers, MCP probes). Crawlers or HTTP clients
-    // sending Accept: */* or omitting Accept still receive HTML.
-    if (path === '/' && (request.method === 'GET' || request.method === 'HEAD')) {
-      const accept = request.headers.get('accept') ?? '';
-      const prefersJson = accept.includes('application/json') && !accept.includes('text/html');
-      if (!prefersJson || request.method === 'HEAD') {
-        const page = await servePublicFile(
-          'index.html',
-          60,
-          request.method,
-          { vary: 'Accept' },
-          publicUrl,
-        );
-        if (page) return page;
-      }
+    if (
+      path === '/' &&
+      (request.method === 'HEAD' ||
+        (request.method === 'GET' && wantsLandingHtml(request.headers.get('accept'))))
+    ) {
+      const page = await servePublicFile(
+        'index.html',
+        60,
+        request.method,
+        { vary: 'Accept' },
+        publicUrl,
+      );
+      if (page) return page;
     }
 
     // Static assets: CSS, JS, favicon, robots.txt, sitemap.xml.

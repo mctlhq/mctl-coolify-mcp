@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Root GET requests return the landing page by default, including for crawlers sending `*/*`. Explicit JSON or event-stream clients must opt into HTML. Requests excluding HTML with `q=0` stay on the non-HTML path. HEAD still returns landing page metadata.
+
 - **Landing page SEO metadata and `Vary: Accept` on `/`:** Updated `<title>`, meta description, and OpenGraph/Twitter copy for `Coolify MCP Server` / `Coolify v4`, and ensured both HTML and non-HTML responses on `/` include `Vary: Accept`.
 - **Landing, terms and privacy pages track the MCTL design system 0.19.0.** `public/assets/tokens.css` is re-vendored from the pinned `https://ui.mctl.ai/0.19.0/mctl.css` (was 0.5.0). Every token the pages read is still defined there, so nothing was renamed. The dark default now also declares `color-scheme: dark`, so native controls and scrollbars render dark. The derived system-light block strips comments before parsing and no longer repeats `color-scheme`, and the vendored file is excluded from prettier like the other byte-identical artifacts, since `check:tokens` already pins its exact bytes.
 
